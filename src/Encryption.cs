@@ -192,10 +192,8 @@ namespace WTelegram
 			var setClientDHparamsAnswer = await client.SetClientDHParams(clientDHinnerData.nonce, clientDHinnerData.server_nonce, encrypted_data);
 			long dhGenMsgId = client.LastRecvMsgId;
 			//7)
-			var gab = BigInteger.ModPow(g_a, b, dh_prime);
-			var authKey = gab.ToByteArray(true, true);
+			var (authKey, authKeyHash, authKeyId) = DeriveDhAuthKey(g_a, b, dh_prime, sha1);
 			//8)
-			var authKeyHash = sha1.ComputeHash(authKey);
 			retry_id = BinaryPrimitives.ReadInt64LittleEndian(authKeyHash); // (auth_key_aux_hash)
 			//9)
 			if (setClientDHparamsAnswer is not DhGenOk dhGenOk) throw new WTException("not dh_gen_ok");
@@ -210,9 +208,18 @@ namespace WTelegram
 			if (!Enumerable.SequenceEqual(dhGenOk.new_nonce_hash1.raw, sha1.ComputeHash(expected_new_nonceN).Skip(4)))
 				throw new WTException("setClientDHparamsAnswer.new_nonce_hashN mismatch");
 
-			var authKeyId = BinaryPrimitives.ReadInt64LittleEndian(authKeyHash.AsSpan(12));
 			var serverSalt = BinaryPrimitives.ReadInt64LittleEndian(pqInnerData.new_nonce.raw) ^ BinaryPrimitives.ReadInt64LittleEndian(resPQ.server_nonce.raw);
 			return (authKeyId, authKey, serverSalt);
+		}
+
+		internal static (byte[] authKey, byte[] authKeyHash, long authKeyId) DeriveDhAuthKey(
+			BigInteger g_a, BigInteger b, BigInteger dh_prime, SHA1 sha1)
+		{
+			var gab = BigInteger.ModPow(g_a, b, dh_prime);
+			var authKey = gab.To256Bytes();
+			var authKeyHash = sha1.ComputeHash(authKey);
+			var authKeyId = BinaryPrimitives.ReadInt64LittleEndian(authKeyHash.AsSpan(12));
+			return (authKey, authKeyHash, authKeyId);
 		}
 
 		internal static byte[] CreateBindTempAuthKeyEncryptedMessage(
