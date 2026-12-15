@@ -21,11 +21,16 @@ namespace WTelegram
 
 		public sealed class DCSession
 		{
-			public byte[] AuthKey;      // 2048-bit = 256 bytes
+			public byte[] AuthKey;      // 2048-bit = 256 bytes. On the wire this may be a temporary PFS key.
 			public long UserId;
 			public long OldSalt;        // still accepted for a further 1800 seconds
 			public long Salt;
 			public SortedList<DateTime, long> Salts;
+			// Permanent key used only when saving. The live socket keeps AuthKey (temporary) so encryption does not change.
+			// Login is bound to this key; the temporary key expires and must not be what the session file stores.
+			internal byte[] PersistentAuthKey;
+			internal long PersistentSalt;
+			internal long PersistentOldSalt;
 			public TL.DcOption DataCenter;
 			public int Layer;
 
@@ -138,6 +143,19 @@ namespace WTelegram
 
 		internal void Save() // must be called with lock(session)
 		{
+			var liveKeys = UsePersistentKeys();
+			try
+			{
+				SaveCore();
+			}
+			finally
+			{
+				RestoreLiveKeys(liveKeys);
+			}
+		}
+
+		private void SaveCore()
+		{
 			JsonSerializer.Serialize(_jsonWriter, this, Helpers.JsonOptions);
 			var utf8Json = _jsonStream.GetBuffer();
 			var utf8JsonLen = (int)_jsonStream.Position;
@@ -165,6 +183,59 @@ namespace WTelegram
 			}
 			_jsonStream.Position = 0;
 			_jsonWriter.Reset();
+		}
+
+		private struct LiveKeySnapshot
+		{
+			public DCSession Dc;
+			public byte[] AuthKey;
+			public long Salt;
+			public long OldSalt;
+			public SortedList<DateTime, long> Salts;
+		}
+
+		private List<LiveKeySnapshot> UsePersistentKeys()
+		{
+			List<LiveKeySnapshot> snapshots = null;
+			foreach (var dc in DCSessions.Values)
+			{
+				if (dc.PersistentAuthKey == null)
+				{
+					continue;
+				}
+
+				snapshots ??= [];
+				snapshots.Add(new LiveKeySnapshot
+				{
+					Dc = dc,
+					AuthKey = dc.AuthKey,
+					Salt = dc.Salt,
+					OldSalt = dc.OldSalt,
+					Salts = dc.Salts,
+				});
+				dc.AuthKey = dc.PersistentAuthKey;
+				dc.Salt = dc.PersistentSalt;
+				dc.OldSalt = dc.PersistentOldSalt;
+				dc.Salts = null;
+			}
+
+			return snapshots;
+		}
+
+		private static void RestoreLiveKeys(List<LiveKeySnapshot> snapshots)
+		{
+			if (snapshots == null)
+			{
+				return;
+			}
+
+			foreach (var snap in snapshots)
+			{
+				snap.Dc.AuthKey = snap.AuthKey;
+				snap.Dc.Salt = snap.Salt;
+				snap.Dc.OldSalt = snap.OldSalt;
+				snap.Dc.Salts = snap.Salts;
+			}
 		}
 	}
 

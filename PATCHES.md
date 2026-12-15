@@ -65,6 +65,17 @@ Reset 不等待刷新任务，避免接收循环、迁移及释放过程互相�
 不登录账号、不发送验证码。旧实现的“释放后不应再发请求”测试失败（实际请求数为 1），
 修复后正常刷新、重复触发、发送失败、取消、同 DC 重连、迟到响应及 RPC 错误等用例通过。
 
+## 会话文件保存永久密钥
+
+Android（API ID 4/6）握手会先生成永久密钥，再生成 24 小时临时密钥并 `auth.bindTempAuthKey`。
+登录绑定在永久密钥上，临时密钥只用于当前连接。原先 `DCSession.AuthKey` 被临时密钥覆盖，
+永久密钥只留在局部变量里，因此 `.session` 和导出的 Telethon `auth_key` 会在 `expires_at` 后失效。
+
+本地修改在绑定前记下永久密钥和它的 salt。`Session.Save` 写入文件时换成永久密钥，
+并去掉临时密钥的 future salt；写完立即恢复内存中的临时密钥，当前连接的加密不变。
+重新打开会话时没有这份内存标记，直接使用文件里的永久密钥，不再套 24 小时过期时间。
+回归测试位于 `TelegramLogin.Tests/WTelegramPermanentAuthKeyTests.cs`。
+
 ## 暴露会话实际使用的 API ID
 
 新增只读属性 `Client.ApiId`，返回 `_session.ApiId`，供应用在联网前检查配置与会话是否匹配。

@@ -52,6 +52,11 @@ namespace WTelegram
 			session.OldSalt = tempSalt;
 			session.lastSentMsgId = 0;
 			session.seqno = 0;
+			// Bind attaches the login to the permanent key. Remember it before the bind RPC so any
+			// session save during or after this handshake writes the permanent key, not the 24-hour temp key.
+			session.PersistentAuthKey = permKey;
+			session.PersistentSalt = permSalt;
+			session.PersistentOldSalt = permSalt;
 			await client.BindTempAuthKeyAsync(permKeyId, permKey, TempAuthKeyExpireTime, sha1);
 		}
 
