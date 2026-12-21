@@ -76,6 +76,14 @@ Android（API ID 4/6）握手会先生成永久密钥，再生成 24 小时临�
 重新打开会话时没有这份内存标记，直接使用文件里的永久密钥，不再套 24 小时过期时间。
 回归测试位于 `TelegramLogin.Tests/WTelegramPermanentAuthKeyTests.cs`。
 
+## Play Integrity 的 FirebaseSms 前缀
+
+上游登录流程的 `Config("firebase")` 分支只识别 `safety_net_token:` 与
+`ios_push_secret:`，虽然 `Auth_RequestFirebaseSms` 已支持 `play_integrity_token`
+参数。新增 `play_integrity_token:<JWS>` 前缀分支，把令牌传给
+`Auth_RequestFirebaseSms`。令牌由调用方（AntiSafety）生成，SDK 不负责获取或验证；
+没有该前缀时仍保持原有 `reason:` 和 `Auth_ResendCode` 行为。
+
 ## 暴露会话实际使用的 API ID
 
 新增只读属性 `Client.ApiId`，返回 `_session.ApiId`，供应用在联网前检查配置与会话是否匹配。

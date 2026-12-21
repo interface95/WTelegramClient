@@ -1533,6 +1533,7 @@ namespace WTelegram
 						if (!(index > 0 && token[..index] switch
 						{
 							"safety_net_token" => await this.Auth_RequestFirebaseSms(phone_number, phone_code_hash, safety_net_token: token[(index + 1)..]),
+							"play_integrity_token" => await this.Auth_RequestFirebaseSms(phone_number, phone_code_hash, play_integrity_token: token[(index + 1)..]),
 							"ios_push_secret" => await this.Auth_RequestFirebaseSms(phone_number, phone_code_hash, ios_push_secret: token[(index + 1)..]),
 							_ => false
 						}))
